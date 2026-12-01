@@ -161,6 +161,8 @@ AI_CHUNK = 12          # небольшие пачки — ответ ИИ не 
 HOLD_MIN = 5           # несрочные новости копим до 5 штук или ~6 минут: меньше запросов к ИИ (лимит Gemini)
 MAX_AI_RETRIES = 3     # сколько раз пытаться оценить новость, если ИИ не ответил
 DESC_LIMIT = 600
+NEWS_LOG = os.environ.get("NEWS_LOG", "news_log.json")  # журнал новостей для утреннего MBB (читает Claude)
+NEWS_LOG_HOURS = 100   # храним ~4 суток: в понедельник MBB нужны новости с пятницы
 
 
 def chats_for(region):
@@ -1309,6 +1311,58 @@ def save_state(state):
     state["sent_items"] = [x for x in state.get("sent_items", []) if x["ts"] > time.time() - 30 * 3600][-300:]
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
+    save_news_log()
+
+
+# ───────────────────────── журнал для MBB ─────────────────────────
+
+_news_log = {"items": None}
+
+
+def _load_news_log():
+    if _news_log["items"] is None:
+        try:
+            with open(NEWS_LOG, encoding="utf-8") as f:
+                _news_log["items"] = json.load(f).get("items", [])
+        except (FileNotFoundError, json.JSONDecodeError, AttributeError):
+            _news_log["items"] = []
+    return _news_log["items"]
+
+
+def log_news(it, now_ts):
+    """Запоминаем отобранную новость (score ≥ DROP_BELOW, не дубль, не мнение) для утреннего MBB."""
+    if DRY_RUN or SAMPLE:
+        return
+    items = _load_news_log()
+    if any(x["link"] == it["link"] for x in items[-500:]):
+        return
+    items.append({
+        "ts_pub": it.get("ts") or now_ts,          # время публикации (unix, UTC)
+        "ts_seen": now_ts,                          # когда бот увидел
+        "region": it.get("about") or it["region"],  # US / KR / KZ / MACRO / CRYPTO
+        "kind": it.get("kind") or "",
+        "score": it.get("score"),
+        "source": it.get("source"),
+        "link": it["link"],
+        "title": it["title"],                       # оригинальный заголовок
+        "title_ru": it.get("title_ru") or "",
+        "summary_ru": it.get("summary") or "",      # пересказ ИИ — не факт, сверять с оригиналом
+        "watch": it.get("watch") or [],
+        "raw": bool(it.get("raw")),                 # срочная, ушла без оценки ИИ
+    })
+
+
+def save_news_log():
+    if DRY_RUN or _news_log["items"] is None:
+        return
+    cutoff = int(time.time()) - NEWS_LOG_HOURS * 3600
+    items = [x for x in _news_log["items"] if x["ts_seen"] > cutoff][-1500:]
+    _news_log["items"] = items
+    tmp = NEWS_LOG + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"updated": int(time.time()), "tz_note": "ts_* — unix UTC; Астана = UTC+5",
+                   "items": items}, f, ensure_ascii=False, indent=0)
+    os.replace(tmp, NEWS_LOG)
 
 
 # ───────────────────────── основной цикл ─────────────────────────
@@ -1450,6 +1504,7 @@ def check_news(state, now):
             if is_hard_breaking(it):   # срочное не ждёт ИИ: шлём оригинальный заголовок
                 it.update(raw=True, score=4)
                 state["recent"].append({"title": it["title"], "ts": now_ts})
+                log_news(it, now_ts)
                 log.append(("4/5", f"⚡️ без ИИ → {it['region']}", it))
                 return True
             it["tries"] = (it.get("tries") or 0) + 1
@@ -1477,6 +1532,8 @@ def check_news(state, now):
                 log.append((sc, "мнение — лимит в час", it)); return False
         if it["score"] < DROP_BELOW:
             log.append((sc, "отброшено", it)); return False
+        if reg != "OPINION":
+            log_news(it, now_ts)
         hour = sum(1 for t, r in state["sent_log"] if r == reg and t > now_ts - 3600)
         ok = it["score"] >= MIN_SCORE[reg] and (not quiet or it["score"] == 5 or (it["prio"] and it["score"] >= 4))
         if reg == "OPINION" and not ok:      # ночью мнения не копим в дайджест
