@@ -1,5 +1,5 @@
 {
-"updated": 1797719984,
+"updated": 1797728672,
 "tz_note": "ts_* — unix UTC; Астана = UTC+5",
 "items": [
 {
@@ -9918,6 +9918,20 @@
 "title": "Trump says he wants group probing alleged China interference to work longer",
 "title_ru": "Трамп предложил продлить работу группы по расследованию вмешательства Китая",
 "summary_ru": "Дональд Трамп заявил о намерении продлить мандат специальной группы, расследующей предполагаемое вмешательство Китая. Комитет продолжит свою работу по выявлению иностранного влияния на политические и экономические процессы США.",
+"watch": [],
+"raw": false
+},
+{
+"ts_pub": 1797724826,
+"ts_seen": 1797725936,
+"region": "MACRO",
+"kind": "geo",
+"score": 3,
+"source": "Al Jazeera",
+"link": "https://www.aljazeera.com/news/liveblog/2026/12/20/iran-war-live-tehran-warns-us-of-greater-risks-if-fighting-resumes?traffic_source=rss",
+"title": "Iran war live: Tehran warns US of ‘greater’ risks if fighting resumes",
+"title_ru": "Иран предупредил США о рисках эскалации, Сирия и Непал осудили удар Израиля",
+"summary_ru": "Тегеран выпустил предупреждение в адрес США о возрастающих рисках в случае возобновления боевых действий. Тем временем Сирия и Непал требуют ответственности за израильский удар, в результате которого погибли четверо непальских миротворцев.",
 "watch": [],
 "raw": false
 }
